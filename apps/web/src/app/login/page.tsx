@@ -32,7 +32,7 @@ export default function LoginPage() {
         event.source !== window.parent ||
         !OPTIONCLARITY_ORIGINS.includes(event.origin) ||
         event.data?.type !== "OPTIONCLARITY_AUTH" ||
-        typeof event.data.token !== "string" ||
+        typeof event.data.ticket !== "string" ||
         exchanging.current
       ) {
         return;
@@ -40,7 +40,7 @@ export default function LoginPage() {
 
       exchanging.current = true;
       try {
-        await postJson("/api/auth/optionclarity", { token: event.data.token });
+        await postJson("/api/auth/optionclarity", { ticket: event.data.ticket });
         router.replace("/");
         router.refresh();
       } catch (cause) {
