@@ -50,7 +50,7 @@ function verifyTicket(ticket: string, secret: string): string | null {
       claims.exp > now &&
       claims.exp - claims.iat <= 45
     );
-    if (!valid) return null;
+    if (!valid || typeof claims.jti !== "string" || typeof claims.exp !== "number") return null;
 
     for (const [usedId, expiry] of usedTicketIds) {
       if (expiry <= now) usedTicketIds.delete(usedId);
