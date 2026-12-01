@@ -41,10 +41,18 @@ export default function LoginPage() {
       exchanging.current = true;
       try {
         await postJson("/api/auth/optionclarity", { ticket: event.data.ticket });
+        event.source.postMessage(
+          { type: "TRADE_JOURNAL_SSO_DONE" },
+          event.origin,
+        );
         router.replace("/");
         router.refresh();
       } catch (cause) {
         exchanging.current = false;
+        event.source.postMessage(
+          { type: "TRADE_JOURNAL_SSO_RETRY" },
+          event.origin,
+        );
         setError(
           cause instanceof Error
             ? cause.message
