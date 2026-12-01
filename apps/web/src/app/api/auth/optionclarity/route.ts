@@ -3,9 +3,11 @@ import { cookies } from "next/headers";
 import { AUTH_COOKIE, sessionToken } from "@/server/auth";
 import { bad, handler, ok } from "@/server/api";
 
-function verifyTicket(ticket: string, secret: string): boolean {
+const usedTicketIds = new Map<string, number>();
+
+function verifyTicket(ticket: string, secret: string): string | null {
   const [headerPart, payloadPart, signaturePart, extra] = ticket.split(".");
-  if (!headerPart || !payloadPart || !signaturePart || extra) return false;
+  if (!headerPart || !payloadPart || !signaturePart || extra) return null;
 
   try {
     const header = JSON.parse(Buffer.from(headerPart, "base64url").toString("utf8")) as {
@@ -33,7 +35,7 @@ function verifyTicket(ticket: string, secret: string): boolean {
       : claims.aud === "luxalgo-trade-journal";
     const now = Math.floor(Date.now() / 1000);
 
-    return (
+    const valid = (
       header.alg === "HS256" &&
       signatureMatches &&
       claims.iss === "optionclarity" &&
@@ -48,8 +50,16 @@ function verifyTicket(ticket: string, secret: string): boolean {
       claims.exp > now &&
       claims.exp - claims.iat <= 45
     );
+    if (!valid) return null;
+
+    for (const [usedId, expiry] of usedTicketIds) {
+      if (expiry <= now) usedTicketIds.delete(usedId);
+    }
+    if (usedTicketIds.has(claims.jti)) return null;
+    usedTicketIds.set(claims.jti, claims.exp);
+    return claims.jti;
   } catch {
-    return false;
+    return null;
   }
 }
 
