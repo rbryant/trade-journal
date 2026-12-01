@@ -1,50 +1,89 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { LuxAlgoMark } from "@/components/luxalgo-mark";
 import { postJson } from "@/lib/use-api";
 
+const OPTIONCLARITY_ORIGINS = [
+  "https://optionclarity.app",
+  "https://www.optionclarity.app",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+];
+
 export default function LoginPage() {
   const router = useRouter();
-  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const exchanging = useRef(false);
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    try {
-      await postJson("/api/auth", { password });
-      router.push("/");
-      router.refresh();
-    } catch {
-      setError("Wrong password");
-    }
-  };
+  useEffect(() => {
+    if (window.parent === window) return;
+
+    const sendReady = () => {
+      for (const origin of OPTIONCLARITY_ORIGINS) {
+        window.parent.postMessage({ type: "TRADE_JOURNAL_SSO_READY" }, origin);
+      }
+    };
+
+    const onMessage = async (event: MessageEvent) => {
+      if (
+        event.source !== window.parent ||
+        !OPTIONCLARITY_ORIGINS.includes(event.origin) ||
+        event.data?.type !== "OPTIONCLARITY_AUTH" ||
+        typeof event.data.token !== "string" ||
+        exchanging.current
+      ) {
+        return;
+      }
+
+      exchanging.current = true;
+      try {
+        await postJson("/api/auth/optionclarity", { token: event.data.token });
+        router.replace("/");
+        router.refresh();
+      } catch (cause) {
+        exchanging.current = false;
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Could not sign in with OptionClarity",
+        );
+      }
+    };
+
+    window.addEventListener("message", onMessage);
+    sendReady();
+    const retry = window.setInterval(sendReady, 800);
+    const stopRetry = window.setTimeout(() => window.clearInterval(retry), 30000);
+
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.clearInterval(retry);
+      window.clearTimeout(stopRetry);
+    };
+  }, [router]);
+
+  const embedded = typeof window !== "undefined" && window.parent !== window;
 
   return (
     <div className="flex min-h-screen items-center justify-center">
       <Card className="w-80">
-        <CardContent className="pt-6">
-          <form onSubmit={submit} className="space-y-3">
-            <div className="text-center">
-              <LuxAlgoMark className="mx-auto mb-2 h-6 w-7" />
-              <h1 className="text-sm font-semibold">Trade Journal</h1>
-            </div>
-            <Input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Password"
-              autoFocus
-            />
-            {error && <p className="text-center text-xs text-loss">{error}</p>}
-            <Button type="submit" className="w-full">
-              Unlock
-            </Button>
-          </form>
+        <CardContent className="space-y-3 pt-6 text-center">
+          <LuxAlgoMark className="mx-auto h-6 w-7" />
+          <h1 className="text-sm font-semibold">Trade Journal</h1>
+          {error ? (
+            <p className="text-xs text-loss">{error}</p>
+          ) : embedded ? (
+            <p className="text-xs text-muted-foreground">
+              Connecting securely with OptionClarity…
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Sign in to OptionClarity and open the Trade Log tab to access your journal.
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>
