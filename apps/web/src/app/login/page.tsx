@@ -41,7 +41,7 @@ export default function LoginPage() {
       exchanging.current = true;
       try {
         await postJson("/api/auth/optionclarity", { ticket: event.data.ticket });
-        event.source.postMessage(
+        window.parent.postMessage(
           { type: "TRADE_JOURNAL_SSO_DONE" },
           event.origin,
         );
@@ -49,7 +49,7 @@ export default function LoginPage() {
         router.refresh();
       } catch (cause) {
         exchanging.current = false;
-        event.source.postMessage(
+        window.parent.postMessage(
           { type: "TRADE_JOURNAL_SSO_RETRY" },
           event.origin,
         );
