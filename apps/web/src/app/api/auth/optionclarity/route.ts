@@ -1,45 +1,68 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { AUTH_COOKIE, sessionToken } from "@/server/auth";
 import { bad, handler, ok } from "@/server/api";
 
+function verifyTicket(ticket: string, secret: string): boolean {
+  const [headerPart, payloadPart, signaturePart, extra] = ticket.split(".");
+  if (!headerPart || !payloadPart || !signaturePart || extra) return false;
+
+  try {
+    const header = JSON.parse(Buffer.from(headerPart, "base64url").toString("utf8")) as {
+      alg?: string;
+      typ?: string;
+    };
+    const claims = JSON.parse(Buffer.from(payloadPart, "base64url").toString("utf8")) as {
+      aud?: string | string[];
+      exp?: number;
+      iat?: number;
+      iss?: string;
+      jti?: string;
+      purpose?: string;
+      sub?: string;
+    };
+
+    const expected = createHmac("sha256", secret)
+      .update(`${headerPart}.${payloadPart}`)
+      .digest();
+    const received = Buffer.from(signaturePart, "base64url");
+    const signatureMatches =
+      received.length === expected.length && timingSafeEqual(received, expected);
+    const audienceMatches = Array.isArray(claims.aud)
+      ? claims.aud.includes("luxalgo-trade-journal")
+      : claims.aud === "luxalgo-trade-journal";
+    const now = Math.floor(Date.now() / 1000);
+
+    return (
+      header.alg === "HS256" &&
+      signatureMatches &&
+      claims.iss === "optionclarity" &&
+      audienceMatches &&
+      claims.purpose === "trade-journal" &&
+      typeof claims.sub === "string" &&
+      claims.sub.length > 0 &&
+      typeof claims.jti === "string" &&
+      typeof claims.iat === "number" &&
+      claims.iat <= now + 5 &&
+      typeof claims.exp === "number" &&
+      claims.exp > now &&
+      claims.exp - claims.iat <= 45
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const POST = handler(
   async (request: Request) => {
-    const { token } = (await request.json()) as { token?: string };
-    if (typeof token !== "string" || token.length < 20 || token.length > 8192) {
-      return bad("A valid OptionClarity session is required", 401);
+    const { ticket } = (await request.json()) as { ticket?: string };
+    const secret = String(process.env.TRADE_JOURNAL_SSO_SECRET ?? "");
+    if (secret.length < 32 || typeof ticket !== "string" || ticket.length > 4096) {
+      return bad("A valid OptionClarity sign-in ticket is required", 401);
     }
-
-    const apiBase = String(process.env.OPTIONCLARITY_API_URL ?? "").replace(/\\/+$/, "");
-    if (!apiBase) return bad("OptionClarity SSO is not configured", 503);
-
-    let verification: Response;
-    try {
-      verification = await fetch(`${apiBase}/api/trade-journal/sso-verify/verify`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        cache: "no-store",
-        signal: AbortSignal.timeout(8000),
-      });
-    } catch {
-      return bad("Could not verify the OptionClarity session", 503);
+    if (!verifyTicket(ticket, secret)) {
+      return bad("The OptionClarity sign-in ticket is invalid or expired", 401);
     }
-
-    if (!verification.ok) {
-      return bad(
-        verification.status === 403
-          ? "This account does not have Trade Log access"
-          : "The OptionClarity session is invalid or expired",
-        verification.status === 403 ? 403 : 401,
-      );
-    }
-
-    const result = (await verification.json().catch(() => null)) as
-      | { valid?: boolean }
-      | null;
-    if (result?.valid !== true) return bad("OptionClarity session was not verified", 401);
 
     const jar = await cookies();
     jar.set(AUTH_COOKIE, sessionToken(), {
