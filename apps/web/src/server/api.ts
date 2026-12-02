@@ -27,7 +27,7 @@ export const handler =
     try {
       if (options.public) return await fn(...args);
 
-      const authRequired = passwordConfigured() || ssoConfigured();
+      const authRequired = passwordConfigured() || Boolean(process.env.TRADE_JOURNAL_SSO_SECRET);
       if (authRequired) {
         const token = (await cookies()).get(AUTH_COOKIE)?.value;
         const userId = sessionUserId(token);
