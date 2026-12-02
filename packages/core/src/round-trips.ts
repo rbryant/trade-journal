@@ -130,6 +130,10 @@ const compareNumbers = (a: number, b: number): number => (a < b ? -1 : a > b ? 1
 const importOrderOf = (execution: Execution): number =>
   execution.importMetadata?.order ?? Number.POSITIVE_INFINITY;
 
+/** Schwab activity IDs identify fills, not positions; match fills by account and exact symbol. */
+const roundTripImportGroup = (group?: string): string | undefined =>
+  group?.startsWith("schwab:") ? "schwab-history" : group;
+
 /**
  * Total order over executions: time, then import order, then id. Every fill has
  * a defined value at each level, so the comparator is transitive and the result
@@ -173,7 +177,7 @@ export const buildRoundTrips = (
   for (const group of groups.values()) {
     group.sort(compareExecutions);
     const { accountId, symbol } = group[0]!;
-    const importGroup = group[0]!.importMetadata?.group;
+    const importGroup = roundTripImportGroup(group[0]!.importMetadata?.group);
     const contractMultiplier = options.multipliers?.[symbol];
     const multiplier = contractMultiplier ?? 1;
     const assetClass = group.find((e) => e.assetClass)?.assetClass;
