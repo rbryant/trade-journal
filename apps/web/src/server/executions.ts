@@ -167,8 +167,63 @@ export const insertExecutions = (
     }
     const noteExecutionIds = new Set<string>();
     for (const row of usable) {
-      const id = newId();
       const contentHash = executionHash(row);
+      const schwabFill =
+        source === "sync" &&
+        row.importMetadata?.id?.startsWith("schwab:") &&
+        row.importMetadata.group?.startsWith("schwab:");
+
+      // Schwab may insert currency fee items before the traded instrument, changing its item index.
+      // If its import ID changes, reconcile an otherwise identical Schwab fill rather than duplicating it.
+      if (schwabFill) {
+        const sameSignature = tx
+          .select({
+            id: executions.id,
+            fee: executions.fee,
+            importMetadataJson: executions.importMetadataJson,
+          })
+          .from(executions)
+          .where(
+            and(
+              eq(executions.accountId, accountId),
+              eq(executions.source, "sync"),
+              eq(executions.symbol, row.symbol),
+              eq(executions.side, row.side),
+              eq(executions.quantity, row.quantity),
+              eq(executions.price, row.price),
+              eq(executions.executedAt, row.executedAt),
+            ),
+          )
+          .all()
+          .filter((candidate) => {
+            if (!candidate.importMetadataJson) return false;
+            try {
+              const metadata = JSON.parse(candidate.importMetadataJson) as { id?: string; group?: string };
+              return metadata.id?.startsWith("schwab:") && metadata.group?.startsWith("schwab:");
+            } catch {
+              return false;
+            }
+          });
+        if (sameSignature.length === 1) {
+          const existing = sameSignature[0]!;
+          duplicates++;
+          if (
+            Number.isFinite(row.fee) &&
+            existing.fee !== row.fee &&
+            (row.fee > 0 || existing.fee === 0)
+          ) {
+            tx.update(executions)
+              .set({ fee: row.fee })
+              .where(eq(executions.id, existing.id))
+              .run();
+            feesUpdated++;
+          }
+          if (note) noteExecutionIds.add(existing.id);
+          continue;
+        }
+      }
+
+      const id = newId();
       const result = tx
         .insert(executions)
         .values({
