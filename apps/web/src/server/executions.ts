@@ -207,7 +207,9 @@ export const insertExecutions = (
           existing &&
           source === "sync" &&
           row.importMetadata?.id &&
-          existing.fee !== row.fee
+          Number.isFinite(row.fee) &&
+          existing.fee !== row.fee &&
+          (row.fee > 0 || existing.fee === 0)
         ) {
           tx.update(executions)
             .set({ fee: row.fee })
