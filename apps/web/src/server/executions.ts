@@ -134,6 +134,7 @@ export const insertExecutions = (
   );
   let inserted = 0;
   let duplicates = 0;
+  let feesUpdated = 0;
   const createdAt = nowIso();
   const defaults = getJournalDefaults();
   const note = manualNotes?.trim() ? manualNotes : undefined;
@@ -195,20 +196,30 @@ export const insertExecutions = (
         if (note) noteExecutionIds.add(id);
       } else {
         duplicates++;
-        if (note) {
-          const existing = tx
-            .select({ id: executions.id })
-            .from(executions)
-            .where(
-              and(eq(executions.accountId, accountId), eq(executions.contentHash, contentHash)),
-            )
-            .get();
-          if (existing) noteExecutionIds.add(existing.id);
+        const existing = tx
+          .select({ id: executions.id, fee: executions.fee })
+          .from(executions)
+          .where(
+            and(eq(executions.accountId, accountId), eq(executions.contentHash, contentHash)),
+          )
+          .get();
+        if (
+          existing &&
+          source === "sync" &&
+          row.importMetadata?.id &&
+          existing.fee !== row.fee
+        ) {
+          tx.update(executions)
+            .set({ fee: row.fee })
+            .where(eq(executions.id, existing.id))
+            .run();
+          feesUpdated++;
         }
+        if (note && existing) noteExecutionIds.add(existing.id);
       }
     }
     // Rebuild on every broker sync as grouping rules may change while saved fills are duplicates.
-    if (inserted > 0 || source === "sync") rebuildAccount(accountId);
+    if (inserted > 0 || feesUpdated > 0 || source === "sync") rebuildAccount(accountId);
     if (note) {
       const affected = tx
         .select({
