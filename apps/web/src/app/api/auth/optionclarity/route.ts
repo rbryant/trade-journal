@@ -5,7 +5,9 @@ import { bad, handler, ok } from "@/server/api";
 
 const usedTicketIds = new Map<string, number>();
 
-function verifyTicket(ticket: string, secret: string): string | null {
+type VerifiedTicket = { userId: string; ticketId: string; expiresAt: number };
+
+function verifyTicket(ticket: string, secret: string): VerifiedTicket | null {
   const [headerPart, payloadPart, signaturePart, extra] = ticket.split(".");
   if (!headerPart || !payloadPart || !signaturePart || extra) return null;
 
@@ -35,7 +37,7 @@ function verifyTicket(ticket: string, secret: string): string | null {
       : claims.aud === "luxalgo-trade-journal";
     const now = Math.floor(Date.now() / 1000);
 
-    const valid = (
+    const valid =
       header.alg === "HS256" &&
       signatureMatches &&
       claims.iss === "optionclarity" &&
@@ -48,16 +50,17 @@ function verifyTicket(ticket: string, secret: string): string | null {
       claims.iat <= now + 5 &&
       typeof claims.exp === "number" &&
       claims.exp > now &&
-      claims.exp - claims.iat <= 45
-    );
-    if (!valid || typeof claims.jti !== "string" || typeof claims.exp !== "number") return null;
+      claims.exp - claims.iat <= 45;
+    if (!valid || typeof claims.jti !== "string" || typeof claims.exp !== "number" || typeof claims.sub !== "string") {
+      return null;
+    }
 
     for (const [usedId, expiry] of usedTicketIds) {
       if (expiry <= now) usedTicketIds.delete(usedId);
     }
     if (usedTicketIds.has(claims.jti)) return null;
     usedTicketIds.set(claims.jti, claims.exp);
-    return claims.jti;
+    return { userId: claims.sub, ticketId: claims.jti, expiresAt: claims.exp };
   } catch {
     return null;
   }
@@ -70,12 +73,11 @@ export const POST = handler(
     if (secret.length < 32 || typeof ticket !== "string" || ticket.length > 4096) {
       return bad("A valid OptionClarity sign-in ticket is required", 401);
     }
-    if (!verifyTicket(ticket, secret)) {
-      return bad("The OptionClarity sign-in ticket is invalid or expired", 401);
-    }
+    const verified = verifyTicket(ticket, secret);
+    if (!verified) return bad("The OptionClarity sign-in ticket is invalid or expired", 401);
 
     const jar = await cookies();
-    jar.set(AUTH_COOKIE, sessionToken(), {
+    jar.set(AUTH_COOKIE, sessionToken(verified.userId), {
       httpOnly: true,
       sameSite: "none",
       secure: true,
