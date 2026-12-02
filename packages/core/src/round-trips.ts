@@ -168,7 +168,7 @@ export const buildRoundTrips = (
 
   const groups = new Map<string, Execution[]>();
   for (const execution of executions) {
-    const groupKey = `${execution.accountId}\u0000${execution.symbol}${execution.importMetadata?.group ? `\u0000${execution.importMetadata.group}` : ""}`;
+    const importGroup = roundTripImportGroup(execution.importMetadata?.group);\n    const groupKey = `${execution.accountId}\u0000${execution.symbol}${importGroup ? `\u0000${importGroup}` : ""}`;
     const group = groups.get(groupKey);
     if (group) group.push(execution);
     else groups.set(groupKey, [execution]);
