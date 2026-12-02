@@ -1,4 +1,4 @@
-import { accounts } from "@/db";
+import { db, accounts } from "@/db";
 import { bad, handler, ok } from "@/server/api";
 import { insertExecutions } from "@/server/executions";
 import { nowIso } from "@/server/ids";
@@ -28,7 +28,7 @@ export const POST = handler(async (request: Request) => {
     const accountId = `optionclarity-schwab-${value.accountKey.toLowerCase()}`;
     const createdAt = nowIso();
     const accountName = typeof value.name === "string" ? value.name.replace(/[<>\r\n]/g, "").slice(0, 80) : "Schwab account";
-    accounts.insert().values({
+    db.insert(accounts).values({
       id: accountId, name: accountName || "Schwab account",
       broker: "Schwab via OptionClarity", kind: "import", currency: "USD",
       initialBalance: 0, profitCalcMethod: "fifo", credentialsEnc: null,
