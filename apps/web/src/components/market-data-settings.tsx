@@ -23,8 +23,7 @@ export function MarketDataSettings() {
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">
           Connect historical prices for estimated MAE/MFE and candle replay on closed trades. Vela
-          renders the charts. No data source is enabled or selected by default. Choose a connection
-          or upload your own candles. Market data connections are separate from broker sync and AI.
+          renders the charts. Schwab market history is linked automatically through each user's existing OptionClarity connection. Use it for candle replay and market context; option candles are not provided. Other providers and candle uploads remain available as alternatives.
         </p>
         {error && (
           <p role="alert" className="text-sm text-destructive">
@@ -55,6 +54,7 @@ function Connection({
     Object.fromEntries(info.fields.map((field) => [field.key, field.defaultValue ?? ""]));
   const [fields, setFields] = useState<Record<string, string>>(defaults);
   const publicSource = info.mode === "public";
+  const linked = info.mode === "linked";
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -93,21 +93,28 @@ function Connection({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium">{connection.name}</h3>
         <span className="text-xs text-muted-foreground">
-          {managed
-            ? "Managed by server environment"
-            : connection.configured
-              ? publicSource
-                ? "Enabled · no key required"
-                : "Credentials saved"
-              : "Not connected"}
+          {linked
+            ? connection.configured
+              ? "Linked through OptionClarity"
+              : "Link not configured"
+            : managed
+              ? "Managed by server environment"
+              : connection.configured
+                ? publicSource
+                  ? "Enabled · no key required"
+                  : "Credentials saved"
+                : "Not connected"}
         </span>
       </div>
       <p className="text-xs text-muted-foreground">{info.description}</p>
-      {!publicSource && (
+      {!publicSource && !linked && (
         <p className="text-xs text-muted-foreground">
           Credentials are encrypted locally and used only by the server for market data. Saved
           secrets are never returned to the browser or included in journal exports.
         </p>
+      )}
+      {linked && connection.configured && (
+        <p className="text-xs text-muted-foreground">The active user's Schwab authorization is checked when history is requested. No additional key or setup is needed.</p>
       )}
       {managed && !connection.configured && (
         <p className="text-xs text-destructive">
@@ -116,6 +123,7 @@ function Connection({
       )}
       {!managed &&
         !publicSource &&
+        !linked &&
         info.fields.map((field) => (
           <div key={field.key} className="space-y-1">
             <Label htmlFor={`key-${connection.id}-${field.key}`}>{field.label}</Label>
@@ -155,7 +163,7 @@ function Connection({
           </div>
         ))}
       <div className="flex flex-wrap gap-2">
-        {!managed && !publicSource && (
+        {!managed && !publicSource && !linked && (
           <Button
             disabled={busy || info.fields.some((field) => !fields[field.key]?.trim())}
             onClick={() => void act("save")}
@@ -168,12 +176,12 @@ function Connection({
             Enable source
           </Button>
         )}
-        {connection.configured && (
+        {connection.configured && !linked && (
           <Button variant="outline" disabled={busy} onClick={() => void act("test")}>
             Test connection
           </Button>
         )}
-        {connection.configured && !managed && (
+        {connection.configured && !managed && !linked && (
           <Button variant="outline" disabled={busy} onClick={() => void act("remove")}>
             {publicSource ? "Disable source" : "Remove credentials"}
           </Button>

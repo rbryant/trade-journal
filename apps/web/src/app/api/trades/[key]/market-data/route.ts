@@ -49,8 +49,8 @@ export const POST = handler(
     );
     requireValue(Boolean(row.closedAt), "Market replay is available for closed trades only.");
     requireValue(
-      row.assetClass !== "option",
-      "Option contract history is not supported by this connector yet. An underlying's candles cannot stand in for option prices.",
+      row.assetClass !== "option" || body.provider === "schwab",
+      "Option trades can use Schwab underlying candles for context. Option contract prices are not available from this history connection.",
     );
     const from = Date.parse(row.openedAt),
       to = Date.parse(row.closedAt!);
@@ -95,18 +95,34 @@ export const POST = handler(
         .where(eq(accounts.id, row.accountId))
         .get()?.currency;
       const currencyMatches = !history.quoteCurrency || history.quoteCurrency === accountCurrency;
-      const estimate = estimateExcursions(
-        trade,
-        listExecutions(row.accountId, trade.executionIds),
-        history,
-        body.basisConfirmed === true && currencyMatches,
-      );
-      if (!currencyMatches)
+      const isOptionTrade = row.assetClass === "option";
+      const estimate = isOptionTrade
+        ? {
+            priceBasisMismatch: true,
+            mae: null,
+            mfe: null,
+            sampledBars: history.bars.length,
+            excludedBars: 0,
+            warnings: [
+              "Schwab returned underlying stock or index candles. Replay is market context only; option-contract MAE/MFE cannot be calculated from underlying prices.",
+            ],
+          }
+        : estimateExcursions(
+            trade,
+            listExecutions(row.accountId, trade.executionIds),
+            history,
+            body.basisConfirmed === true && currencyMatches,
+          );
+      if (isOptionTrade)
+        history.warnings.push(
+          "Underlying candles are shown for context only. They do not represent the option contract's price.",
+        );
+      if (!currencyMatches && !isOptionTrade)
         estimate.warnings.unshift(
           `The candle quote currency (${history.quoteCurrency}) differs from this account (${accountCurrency}). Monetary estimates are unavailable; no FX conversion is applied.`,
         );
       const current = getTradeByKey(key);
-      if (current && estimateFingerprint(rowToTrade(current)) === fingerprint)
+      if (!isOptionTrade && current && estimateFingerprint(rowToTrade(current)) === fingerprint)
         saveEstimate(trade, { ...history, estimate }, fingerprint);
       if (body.estimateOnly) {
         const { bars: _bars, ...metadata } = history;

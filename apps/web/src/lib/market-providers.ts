@@ -10,7 +10,7 @@ export interface CredentialField {
 export interface ProviderInfo {
   id: string;
   name: string;
-  mode: "credentials" | "public" | "csv";
+  mode: "credentials" | "public" | "csv" | "linked";
   description: string;
   symbolHint: string;
   fields: CredentialField[];
@@ -18,6 +18,15 @@ export interface ProviderInfo {
   resolutions?: Resolution[];
 }
 export const MARKET_PROVIDERS: ProviderInfo[] = [
+  {
+    id: "schwab",
+    name: "Schwab via OptionClarity",
+    mode: "linked",
+    description: "Uses the Schwab authorization already connected in OptionClarity. Intraday history is available for trades within a 60-day span; daily history covers older trades.",
+    symbolHint: "For option trades, the underlying symbol is selected automatically and replay is context only.",
+    fields: [],
+    resolutions: ["1m", "5m", "15m", "1d"],
+  },
   {
     id: "london-strategic-edge",
     name: "London Strategic Edge",

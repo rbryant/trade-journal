@@ -7,6 +7,7 @@ import { alpaca } from "./alpaca";
 import { binance, coinbase } from "./public-crypto";
 import { oanda } from "./oanda";
 import { csvDatasets, marketCsv } from "./csv";
+import { schwab } from "./schwab-optionclarity";
 import { MarketDataError, type MarketDataProvider } from "./provider";
 const providers: MarketDataProvider[] = [
   londonStrategicEdge,
@@ -15,6 +16,7 @@ const providers: MarketDataProvider[] = [
   coinbase,
   oanda,
   marketCsv,
+  schwab,
 ].sort((a, b) => a.name.localeCompare(b.name));
 export const providerFor = (id: string) => {
   const provider = providers.find((entry) => entry.id === id);
@@ -36,6 +38,10 @@ const environment = (id: string) => {
 export const connections = (): MarketConnection[] =>
   providers.map((provider) => {
     const info = providerInfo(provider.id)!;
+    if (info.mode === "linked") {
+      const configured = String(process.env.TRADE_JOURNAL_SSO_SECRET || "").length >= 32;
+      return { id: provider.id, name: provider.name, configured, source: configured ? "optionclarity" : null };
+    }
     if (info.mode === "csv") {
       const configured = csvDatasets().length > 0;
       return {
@@ -70,6 +76,11 @@ export const connections = (): MarketConnection[] =>
 export function connectionKey(id: string): string {
   providerFor(id);
   const info = providerInfo(id)!;
+  if (info.mode === "linked") {
+    if (String(process.env.TRADE_JOURNAL_SSO_SECRET || "").length < 32)
+      throw new MarketDataError("OptionClarity market-data linking is not configured.");
+    return "";
+  }
   if (info.mode === "csv") return "";
   if (info.mode === "public") {
     if (getSetting(settingKey(id)) !== "enabled")
@@ -95,6 +106,7 @@ export function connectionKey(id: string): string {
 export function saveConnection(id: string, key: string | null) {
   providerFor(id);
   const info = providerInfo(id)!;
+  if (info.mode === "linked") throw new MarketDataError("This provider is linked through OptionClarity.");
   if (info.mode === "csv")
     throw new MarketDataError("Manage CSV files in the market data upload section.");
   if (environment(id).managed)

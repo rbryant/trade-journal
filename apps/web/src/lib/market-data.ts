@@ -23,7 +23,7 @@ export interface MarketConnection {
   id: string;
   name: string;
   configured: boolean;
-  source: "environment" | "saved" | "public" | "uploaded" | null;
+  source: "environment" | "saved" | "public" | "uploaded" | "optionclarity" | null;
 }
 
 export interface MarketHistory {

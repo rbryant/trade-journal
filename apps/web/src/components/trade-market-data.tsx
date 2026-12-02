@@ -39,7 +39,21 @@ export function TradeMarketData({
   );
   const available = connections?.connections.filter((connection) => connection.configured) ?? [];
   const [provider, setProvider] = useState("");
-  const [symbol, setSymbol] = useState(trade.symbol);
+  const isOptionTrade = trade.assetClass === "option";
+  const underlyingSymbol = useMemo(() => {
+    if (!isOptionTrade) return trade.symbol;
+    const match = trade.symbol.trim().match(/^([A-Z0-9.]{1,10})\s+\d{6}[CP]\d{8}$/i);
+    if (!match) return trade.symbol.trim().toUpperCase();
+    const root = match[1].toUpperCase();
+    return ["SPXW", "SPX"].includes(root) ? "$SPX" : ["NDX", "RUT"].includes(root) ? "$" + root : root;
+  }, [isOptionTrade, trade.symbol]);
+  const [symbol, setSymbol] = useState(isOptionTrade ? underlyingSymbol : trade.symbol);
+  useEffect(() => {
+    if (!provider && available.some((connection) => connection.id === "schwab")) {
+      setProvider("schwab");
+      setSymbol(underlyingSymbol);
+    }
+  }, [available, provider, underlyingSymbol]);
   const [dataset, setDataset] = useState("");
   const [resolution, setResolution] = useState<Resolution>("1m");
   const info = providerInfo(provider);
@@ -75,7 +89,7 @@ export function TradeMarketData({
           symbol,
           dataset,
           resolution,
-          basisConfirmed: confirmed,
+          basisConfirmed: confirmed && !isOptionTrade,
         }),
         signal: request.signal,
       });
@@ -132,6 +146,7 @@ export function TradeMarketData({
                         setProvider(value);
                         setDataset("");
                         setConfirmed(false);
+                        setSymbol(value === "schwab" ? underlyingSymbol : trade.symbol);
                       }}
                     >
                       <option value="" disabled>
@@ -145,7 +160,7 @@ export function TradeMarketData({
                     </OptionSelect>
                   </div>
                   <div className="space-y-1">
-                    <Label htmlFor="market-symbol">Provider symbol</Label>
+                    <Label htmlFor="market-symbol">{provider === "schwab" && isOptionTrade ? "Underlying symbol" : "Provider symbol"}</Label>
                     <Input
                       id="market-symbol"
                       value={symbol}
@@ -166,7 +181,7 @@ export function TradeMarketData({
                         setResolution(value as Resolution);
                       }}
                     >
-                      {Object.keys(RESOLUTIONS).map((value) => (
+                      {(info?.resolutions ?? Object.keys(RESOLUTIONS)).map((value) => (
                         <option key={value} value={value}>
                           {value}
                         </option>
@@ -218,30 +233,39 @@ export function TradeMarketData({
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {info?.description} {info?.symbolHint} Option contract history is not supported
-                  yet.
+                  {info?.description} {info?.symbolHint}
                 </p>
-                <label className="flex items-start gap-2 text-xs text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={confirmed}
-                    className="mt-0.5"
-                    onChange={(event) => {
-                      invalidate();
-                      setConfirmed(event.target.checked);
-                    }}
-                  />
-                  <span>
-                    Calculate and save MAE/MFE estimates for Reports. I confirm that this
-                    instrument, price adjustments and quote currency match my fills and account (
-                    {trade.currency}).
-                  </span>
-                </label>
-                <p className="text-xs text-muted-foreground">
-                  Unchecked: load candles and replay only. Checked: also calculate monetary
-                  estimates and save valid results to Reports. Missing or mismatched data stays
-                  unavailable.
-                </p>
+                {isOptionTrade ? (
+                  <p className="rounded-md border p-3 text-xs text-muted-foreground">
+                    Schwab only provides underlying candles here. The chart is context for the
+                    option trade; it will not plot option fills or calculate monetary MAE/MFE.
+                  </p>
+                ) : (
+                  <>
+                  <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={confirmed}
+                      className="mt-0.5"
+                      onChange={(event) => {
+                        invalidate();
+                        setConfirmed(event.target.checked);
+                      }}
+                    />
+                    <span>
+                      Calculate and save MAE/MFE estimates for Reports. I confirm that this
+                      instrument, price adjustments and quote currency match my fills and account (
+                      {trade.currency}).
+                    </span>
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    Unchecked: load candles and replay only. Checked: also calculate monetary
+                    estimates and save valid results to Reports. Missing or mismatched data stays
+                    unavailable.
+                  </p>
+  
+                  </>
+                )}
                 <div className="flex flex-wrap gap-2">
                   <Button
                     disabled={
@@ -254,7 +278,7 @@ export function TradeMarketData({
                   >
                     {busy
                       ? "Loading history…"
-                      : confirmed
+                      : confirmed && !isOptionTrade
                         ? "Load data & save estimates"
                         : "Load candles & replay"}
                   </Button>
