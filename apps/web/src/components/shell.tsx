@@ -52,6 +52,7 @@ const NAV_SETUP = [
 ] as const;
 
 const SIDEBAR_COLLAPSED_KEY = "journal-sidebar-collapsed-v1";
+const OPTIONCLARITY_ORIGINS = ["https://optionclarity.app", "https://www.optionclarity.app", "http://localhost:5173", "http://127.0.0.1:5173"];
 
 function NavLink({
   href,
@@ -92,6 +93,26 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarReady, setSidebarReady] = useState(false);
   useEffect(() => setMenuOpen(false), [pathname]);
+  useEffect(() => {
+    if (pathname === "/login" || window.parent === window) return;
+    let active = true;
+    const onMessage = async (event: MessageEvent) => {
+      if (event.source !== window.parent || !OPTIONCLARITY_ORIGINS.includes(event.origin) || event.data?.type !== "OPTIONCLARITY_SCHWAB_HISTORY") return;
+      const reply = (payload: Record<string, unknown>) => {
+        if (active && event.source === window.parent) window.parent.postMessage({ type: "TRADE_JOURNAL_SCHWAB_SYNC_DONE", ...payload }, event.origin);
+      };
+      if (typeof event.data.error === "string") { reply({ ok: false, error: event.data.error }); return; }
+      try {
+        const response = await fetch("/api/optionclarity/schwab-history", { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ accounts: event.data.accounts }) });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "Could not import Schwab trade history");
+        reply({ ok: true, ...result });
+      } catch (error) { reply({ ok: false, error: error instanceof Error ? error.message : "Schwab trade sync failed" }); }
+    };
+    window.addEventListener("message", onMessage);
+    for (const origin of OPTIONCLARITY_ORIGINS) window.parent.postMessage({ type: "TRADE_JOURNAL_SCHWAB_SYNC_READY" }, origin);
+    return () => { active = false; window.removeEventListener("message", onMessage); };
+  }, [pathname]);
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 1024px)");
     const closeOnDesktop = () => {
