@@ -44,7 +44,7 @@ export function TradeMarketData({
     if (!isOptionTrade) return trade.symbol;
     const match = trade.symbol.trim().match(/^([A-Z0-9.]{1,10})\s+\d{6}[CP]\d{8}$/i);
     if (!match) return trade.symbol.trim().toUpperCase();
-    const root = match[1].toUpperCase();
+    const root = (match[1] ?? "").toUpperCase();
     return ["SPXW", "SPX"].includes(root) ? "$SPX" : ["NDX", "RUT"].includes(root) ? "$" + root : root;
   }, [isOptionTrade, trade.symbol]);
   const [symbol, setSymbol] = useState(isOptionTrade ? underlyingSymbol : trade.symbol);
