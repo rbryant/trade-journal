@@ -106,6 +106,17 @@ export function TradeMarketData({
       if (!request.signal.aborted) setBusy(false);
     }
   };
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  const autoLoadKey = useRef("");
+  const hasSchwab = available.some((item) => item.id === "schwab");
+  useEffect(() => {
+    if (!trade.closedAt || provider !== "schwab" || !hasSchwab) return;
+    const key = `${trade.key}:${trade.closedAt}:${symbol}:${resolution}`;
+    if (autoLoadKey.current === key) return;
+    autoLoadKey.current = key;
+    void loadRef.current();
+  }, [hasSchwab, provider, resolution, symbol, trade.closedAt, trade.key]);
   return (
     <div className="space-y-3">
       <Card>
