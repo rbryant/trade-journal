@@ -29,9 +29,18 @@ export const rebuildAccount = (accountId: string): void => {
     importMetadata: row.importMetadataJson ? JSON.parse(row.importMetadataJson) : undefined,
   }));
 
+  const multipliers = getMultipliers();
+  if (account.broker === "Schwab via OptionClarity") {
+    for (const row of rows) {
+      if (row.assetClass === "option" && multipliers[row.symbol] === undefined) {
+        multipliers[row.symbol] = 100;
+      }
+    }
+  }
+
   const trips = buildRoundTrips(executionInputs, {
     method: account.profitCalcMethod as ProfitCalcMethod,
-    multipliers: getMultipliers(),
+    multipliers,
   });
   const obsolete = new Set(
     db
