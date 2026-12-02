@@ -20,7 +20,7 @@ export const middleware = (request: NextRequest) => {
   }
 
   const cookie = request.cookies.get("journal_session")?.value;
-  if (!cookie) {
+  if (!cookie?.startsWith("v2.")) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
