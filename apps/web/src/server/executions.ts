@@ -207,7 +207,7 @@ export const insertExecutions = (
         }
       }
     }
-    if (inserted > 0) rebuildAccount(accountId);
+    // Rebuild on every broker sync as grouping rules may change while saved fills are duplicates.\n    if (inserted > 0 || source === "sync") rebuildAccount(accountId);
     if (note) {
       const affected = tx
         .select({
